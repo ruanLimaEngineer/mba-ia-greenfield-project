@@ -28,14 +28,22 @@ describe('StorageService', () => {
       forcePathStyle: true,
       credentials: { accessKeyId: 'k', secretAccessKey: 's' },
     });
-    service = new StorageService(internal as unknown as S3Client, signer, config);
+    service = new StorageService(
+      internal as unknown as S3Client,
+      signer,
+      config,
+    );
   });
 
   it('createMultipartUpload returns the upload id', async () => {
     internal.send.mockResolvedValue({ UploadId: 'up-1' });
 
-    await expect(service.createMultipartUpload('videos/1/source', 'video/mp4')).resolves.toBe('up-1');
-    expect(internal.send.mock.calls[0][0]).toBeInstanceOf(CreateMultipartUploadCommand);
+    await expect(
+      service.createMultipartUpload('videos/1/source', 'video/mp4'),
+    ).resolves.toBe('up-1');
+    expect(internal.send.mock.calls[0][0]).toBeInstanceOf(
+      CreateMultipartUploadCommand,
+    );
   });
 
   it('completeMultipartUpload sends parts sorted by number', async () => {
@@ -46,7 +54,8 @@ describe('StorageService', () => {
       { partNumber: 1, etag: '"a"' },
     ]);
 
-    const command = internal.send.mock.calls[0][0] as CompleteMultipartUploadCommand;
+    const command = internal.send.mock
+      .calls[0][0] as CompleteMultipartUploadCommand;
     expect(command.input.MultipartUpload?.Parts).toEqual([
       { PartNumber: 1, ETag: '"a"' },
       { PartNumber: 2, ETag: '"b"' },
@@ -54,7 +63,11 @@ describe('StorageService', () => {
   });
 
   it('getObject forwards the Range header', async () => {
-    internal.send.mockResolvedValue({ Body: {}, ContentLength: 10, ContentType: 'video/mp4' });
+    internal.send.mockResolvedValue({
+      Body: {},
+      ContentLength: 10,
+      ContentType: 'video/mp4',
+    });
 
     await service.getObject('k', 'bytes=0-9');
 
@@ -65,7 +78,9 @@ describe('StorageService', () => {
   it('presignUploadPart signs with the public endpoint', async () => {
     const url = await service.presignUploadPart('videos/1/source', 'up-1', 3);
 
-    expect(url.startsWith('http://localhost:9000/streamtube/videos/1/source')).toBe(true);
+    expect(
+      url.startsWith('http://localhost:9000/streamtube/videos/1/source'),
+    ).toBe(true);
     expect(url).toContain('partNumber=3');
     expect(url).toContain('uploadId=up-1');
   });
@@ -73,6 +88,8 @@ describe('StorageService', () => {
   it('wraps SDK failures in StorageUnavailableException', async () => {
     internal.send.mockRejectedValue(new Error('connect ECONNREFUSED'));
 
-    await expect(service.headObject('k')).rejects.toBeInstanceOf(StorageUnavailableException);
+    await expect(service.headObject('k')).rejects.toBeInstanceOf(
+      StorageUnavailableException,
+    );
   });
 });

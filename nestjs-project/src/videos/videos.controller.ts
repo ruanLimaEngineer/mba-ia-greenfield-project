@@ -51,11 +51,31 @@ export class VideosController {
     description:
       'Pre-registers the video as a draft and starts an S3 multipart upload. The client then uploads each part directly to storage using presigned URLs.',
   })
-  @ApiResponse({ status: 201, description: 'Draft created', type: InitUploadResponseDto })
-  @ApiResponse({ status: 400, description: 'Validation failed or file too large', schema: errorSchema })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token', schema: errorSchema })
-  @ApiResponse({ status: 404, description: 'Caller has no channel', schema: errorSchema })
-  @ApiResponse({ status: 503, description: 'Storage unavailable', schema: errorSchema })
+  @ApiResponse({
+    status: 201,
+    description: 'Draft created',
+    type: InitUploadResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed or file too large',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Caller has no channel',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'Storage unavailable',
+    schema: errorSchema,
+  })
   initUpload(
     @CurrentUser() user: JwtPayload,
     @Body() dto: InitUploadDto,
@@ -71,12 +91,36 @@ export class VideosController {
     description:
       'Returns one presigned PUT URL per requested part number. Send the raw part bytes to the URL and keep the returned ETag header.',
   })
-  @ApiResponse({ status: 200, description: 'Presigned URLs', type: PartUrlsResponseDto })
-  @ApiResponse({ status: 400, description: 'Validation failed or part number out of range', schema: errorSchema })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token', schema: errorSchema })
-  @ApiResponse({ status: 403, description: 'Video belongs to another channel', schema: errorSchema })
-  @ApiResponse({ status: 404, description: 'Video not found', schema: errorSchema })
-  @ApiResponse({ status: 409, description: 'Video is not in draft state', schema: errorSchema })
+  @ApiResponse({
+    status: 200,
+    description: 'Presigned URLs',
+    type: PartUrlsResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed or part number out of range',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Video belongs to another channel',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Video is not in draft state',
+    schema: errorSchema,
+  })
   presignParts(
     @CurrentUser() user: JwtPayload,
     @Param('id', ParseUUIDPipe) id: string,
@@ -93,13 +137,41 @@ export class VideosController {
     description:
       'Completes the multipart upload, moves the video to processing and enqueues the processing job.',
   })
-  @ApiResponse({ status: 202, description: 'Processing started', type: CompleteUploadResponseDto })
-  @ApiResponse({ status: 400, description: 'Validation failed or size mismatch', schema: errorSchema })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token', schema: errorSchema })
-  @ApiResponse({ status: 403, description: 'Video belongs to another channel', schema: errorSchema })
-  @ApiResponse({ status: 404, description: 'Video not found', schema: errorSchema })
-  @ApiResponse({ status: 409, description: 'Video is not in draft state', schema: errorSchema })
-  @ApiResponse({ status: 503, description: 'Storage or queue unavailable', schema: errorSchema })
+  @ApiResponse({
+    status: 202,
+    description: 'Processing started',
+    type: CompleteUploadResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed or size mismatch',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Video belongs to another channel',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Video is not in draft state',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'Storage or queue unavailable',
+    schema: errorSchema,
+  })
   completeUpload(
     @CurrentUser() user: JwtPayload,
     @Param('id', ParseUUIDPipe) id: string,
@@ -116,10 +188,26 @@ export class VideosController {
     description: 'Aborts the multipart upload and removes the draft video.',
   })
   @ApiResponse({ status: 204, description: 'Upload aborted' })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token', schema: errorSchema })
-  @ApiResponse({ status: 403, description: 'Video belongs to another channel', schema: errorSchema })
-  @ApiResponse({ status: 404, description: 'Video not found', schema: errorSchema })
-  @ApiResponse({ status: 409, description: 'Video is not in draft state', schema: errorSchema })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Video belongs to another channel',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Video is not in draft state',
+    schema: errorSchema,
+  })
   abortUpload(
     @CurrentUser() user: JwtPayload,
     @Param('id', ParseUUIDPipe) id: string,
@@ -135,8 +223,16 @@ export class VideosController {
     description:
       'Public for ready videos. Videos that are not ready are visible only to the owner (send the access token).',
   })
-  @ApiResponse({ status: 200, description: 'Video details', type: VideoResponseDto })
-  @ApiResponse({ status: 404, description: 'Video not found', schema: errorSchema })
+  @ApiResponse({
+    status: 200,
+    description: 'Video details',
+    type: VideoResponseDto,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: errorSchema,
+  })
   getVideo(
     @Param('publicId') publicId: string,
     @CurrentUser() user?: JwtPayload,
@@ -153,8 +249,16 @@ export class VideosController {
   })
   @ApiResponse({ status: 200, description: 'Full video' })
   @ApiResponse({ status: 206, description: 'Partial content' })
-  @ApiResponse({ status: 404, description: 'Video not found or not ready', schema: errorSchema })
-  @ApiResponse({ status: 416, description: 'Range not satisfiable', schema: errorSchema })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or not ready',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 416,
+    description: 'Range not satisfiable',
+    schema: errorSchema,
+  })
   async stream(
     @Param('publicId') publicId: string,
     @Headers('range') range: string | undefined,
@@ -173,8 +277,16 @@ export class VideosController {
   })
   @ApiResponse({ status: 200, description: 'Full video as attachment' })
   @ApiResponse({ status: 206, description: 'Partial content' })
-  @ApiResponse({ status: 404, description: 'Video not found or not ready', schema: errorSchema })
-  @ApiResponse({ status: 416, description: 'Range not satisfiable', schema: errorSchema })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or not ready',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 416,
+    description: 'Range not satisfiable',
+    schema: errorSchema,
+  })
   async download(
     @Param('publicId') publicId: string,
     @Headers('range') range: string | undefined,
@@ -191,7 +303,11 @@ export class VideosController {
     description: 'JPEG frame generated by the worker.',
   })
   @ApiResponse({ status: 200, description: 'Thumbnail image' })
-  @ApiResponse({ status: 404, description: 'Video not found or not ready', schema: errorSchema })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or not ready',
+    schema: errorSchema,
+  })
   async thumbnail(
     @Param('publicId') publicId: string,
     @Res() res: Response,
@@ -207,7 +323,10 @@ export class VideosController {
   ): void {
     res.status(media.statusCode);
     res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Content-Type', media.contentType ?? 'application/octet-stream');
+    res.setHeader(
+      'Content-Type',
+      media.contentType ?? 'application/octet-stream',
+    );
     res.setHeader('Content-Length', String(media.contentLength));
     if (media.range) {
       res.setHeader(

@@ -1,3 +1,4 @@
+import * as http from 'node:http';
 import { getQueueToken } from '@nestjs/bullmq';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ThrottlerStorage, ThrottlerStorageService } from '@nestjs/throttler';
@@ -28,7 +29,6 @@ describe('Videos (e2e)', () => {
   let storage: StorageService;
   let throttlerStorage: ThrottlerStorageService;
 
-  const publicEndpoint = process.env.S3_PUBLIC_ENDPOINT ?? process.env.S3_ENDPOINT!;
   const internalEndpoint = process.env.S3_ENDPOINT!;
   const FILE = Buffer.from('0123456789'.repeat(100)); // 1000 bytes, single (last) part
 
@@ -39,16 +39,24 @@ describe('Videos (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
     );
-    app.useGlobalFilters(new DomainExceptionFilter(), new ValidationExceptionFilter());
+    app.useGlobalFilters(
+      new DomainExceptionFilter(),
+      new ValidationExceptionFilter(),
+    );
     await app.init();
 
     dataSource = moduleFixture.get(DataSource);
     videos = dataSource.getRepository(Video);
     queue = moduleFixture.get<Queue>(getQueueToken(VIDEO_PROCESSING_QUEUE));
     storage = moduleFixture.get(StorageService);
-    throttlerStorage = moduleFixture.get<ThrottlerStorageService>(ThrottlerStorage);
+    throttlerStorage =
+      moduleFixture.get<ThrottlerStorageService>(ThrottlerStorage);
     await storage.ensureBucket();
   });
 
@@ -76,7 +84,10 @@ describe('Videos (e2e)', () => {
       .post('/auth/register')
       .send({ email, password: 'password123' })
       .expect(201);
-    await request(app.getHttpServer()).get('/auth/confirm-email').query({ token }).expect(204);
+    await request(app.getHttpServer())
+      .get('/auth/confirm-email')
+      .query({ token })
+      .expect(204);
     const res = await request(app.getHttpServer())
       .post('/auth/login')
       .send({ email, password: 'password123' })
@@ -84,14 +95,51 @@ describe('Videos (e2e)', () => {
     return res.body.access_token as string;
   }
 
-  /** Presigned URLs use the public endpoint (reachable from the host); inside the container we reach MinIO by service name. */
-  const toInternal = (url: string) => url.replace(publicEndpoint, internalEndpoint);
+  /**
+   * Presigned URLs are signed for the public endpoint (reachable from the host). Inside the
+   * container we connect to MinIO by service name but keep the original Host header, otherwise
+   * the signature would not match.
+   */
+  const putPresigned = (
+    url: string,
+    body: Buffer,
+  ): Promise<{ status: number; etag: string | undefined }> =>
+    new Promise((resolve, reject) => {
+      const signed = new URL(url);
+      const internal = new URL(internalEndpoint);
+      const req = http.request(
+        {
+          host: internal.hostname,
+          port: internal.port,
+          path: `${signed.pathname}${signed.search}`,
+          method: 'PUT',
+          headers: { Host: signed.host, 'Content-Length': body.length },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              etag: res.headers.etag,
+            }),
+          );
+        },
+      );
+      req.on('error', reject);
+      req.end(body);
+    });
 
-  async function uploadWholeFile(token: string): Promise<{ videoId: string; publicId: string }> {
+  async function uploadWholeFile(
+    token: string,
+  ): Promise<{ videoId: string; publicId: string }> {
     const init = await request(app.getHttpServer())
       .post('/videos/uploads')
       .set('Authorization', `Bearer ${token}`)
-      .send({ filename: 'aula.mp4', contentType: 'video/mp4', sizeBytes: FILE.length })
+      .send({
+        filename: 'aula.mp4',
+        contentType: 'video/mp4',
+        sizeBytes: FILE.length,
+      })
       .expect(201);
 
     const { videoId, publicId } = init.body;
@@ -101,9 +149,9 @@ describe('Videos (e2e)', () => {
       .send({ partNumbers: [1] })
       .expect(200);
 
-    const put = await fetch(toInternal(parts.body.urls[0].url), { method: 'PUT', body: FILE });
+    const put = await putPresigned(parts.body.urls[0].url, FILE);
     expect(put.status).toBe(200);
-    const etag = put.headers.get('etag')!;
+    const etag = put.etag!;
 
     await request(app.getHttpServer())
       .post(`/videos/${videoId}/uploads/complete`)
@@ -121,7 +169,11 @@ describe('Videos (e2e)', () => {
       const init = await request(app.getHttpServer())
         .post('/videos/uploads')
         .set('Authorization', `Bearer ${token}`)
-        .send({ filename: 'aula.mp4', contentType: 'video/mp4', sizeBytes: FILE.length })
+        .send({
+          filename: 'aula.mp4',
+          contentType: 'video/mp4',
+          sizeBytes: FILE.length,
+        })
         .expect(201);
 
       expect(init.body.status).toBe('draft');
@@ -142,7 +194,10 @@ describe('Videos (e2e)', () => {
       expect(video.status).toBe(VideoStatus.PROCESSING);
       const job = await queue.getJob(videoId);
       expect(job?.name).toBe('process-video');
-      expect(job?.data).toEqual({ videoId, sourceKey: `videos/${videoId}/source` });
+      expect(job?.data).toEqual({
+        videoId,
+        sourceKey: `videos/${videoId}/source`,
+      });
     });
 
     it('rejects completing twice with INVALID_VIDEO_STATE', async () => {
@@ -164,7 +219,11 @@ describe('Videos (e2e)', () => {
       const res = await request(app.getHttpServer())
         .post('/videos/uploads')
         .set('Authorization', `Bearer ${token}`)
-        .send({ filename: 'x.mp4', contentType: 'video/mp4', sizeBytes: 10 * 1024 ** 3 + 1 })
+        .send({
+          filename: 'x.mp4',
+          contentType: 'video/mp4',
+          sizeBytes: 10 * 1024 ** 3 + 1,
+        })
         .expect(400);
 
       expect(res.body.error).toBe('FILE_TOO_LARGE');
@@ -176,7 +235,11 @@ describe('Videos (e2e)', () => {
       await request(app.getHttpServer())
         .post('/videos/uploads')
         .set('Authorization', `Bearer ${token}`)
-        .send({ filename: 'x.pdf', contentType: 'application/pdf', sizeBytes: 10 })
+        .send({
+          filename: 'x.pdf',
+          contentType: 'application/pdf',
+          sizeBytes: 10,
+        })
         .expect(400);
       await request(app.getHttpServer())
         .post('/videos/uploads')
@@ -220,10 +283,18 @@ describe('Videos (e2e)', () => {
   });
 
   describe('read, streaming and download', () => {
-    async function readyVideo(): Promise<{ publicId: string; token: string; videoId: string }> {
+    async function readyVideo(): Promise<{
+      publicId: string;
+      token: string;
+      videoId: string;
+    }> {
       const token = await registerAndLogin('owner@example.com');
       const { videoId, publicId } = await uploadWholeFile(token);
-      await storage.putObject(`videos/${videoId}/thumbnail.jpg`, Buffer.from('jpeg'), 'image/jpeg');
+      await storage.putObject(
+        `videos/${videoId}/thumbnail.jpg`,
+        Buffer.from('jpeg'),
+        'image/jpeg',
+      );
       await videos.update(videoId, {
         status: VideoStatus.READY,
         duration_seconds: '12.480',
@@ -237,7 +308,9 @@ describe('Videos (e2e)', () => {
     it('shows a ready video to anonymous users with unique stream/download URLs', async () => {
       const { publicId } = await readyVideo();
 
-      const res = await request(app.getHttpServer()).get(`/videos/${publicId}`).expect(200);
+      const res = await request(app.getHttpServer())
+        .get(`/videos/${publicId}`)
+        .expect(200);
 
       expect(res.body).toMatchObject({
         publicId,
@@ -294,7 +367,9 @@ describe('Videos (e2e)', () => {
 
       expect(res.headers['content-range']).toBe(`bytes 10-19/${FILE.length}`);
       expect(res.headers['content-length']).toBe('10');
-      expect((res.body as Buffer).toString()).toBe(FILE.subarray(10, 20).toString());
+      expect((res.body as Buffer).toString()).toBe(
+        FILE.subarray(10, 20).toString(),
+      );
     });
 
     it('returns 416 for an unsatisfiable Range', async () => {
@@ -311,7 +386,9 @@ describe('Videos (e2e)', () => {
     it('downloads as an attachment', async () => {
       const { publicId } = await readyVideo();
 
-      const res = await request(app.getHttpServer()).get(`/videos/${publicId}/download`).expect(200);
+      const res = await request(app.getHttpServer())
+        .get(`/videos/${publicId}/download`)
+        .expect(200);
 
       expect(res.headers['content-disposition']).toContain('attachment');
       expect(res.headers['content-disposition']).toContain('aula.mp4');
@@ -320,7 +397,9 @@ describe('Videos (e2e)', () => {
     it('serves the thumbnail', async () => {
       const { publicId } = await readyVideo();
 
-      const res = await request(app.getHttpServer()).get(`/videos/${publicId}/thumbnail`).expect(200);
+      const res = await request(app.getHttpServer())
+        .get(`/videos/${publicId}/thumbnail`)
+        .expect(200);
 
       expect(res.headers['content-type']).toContain('image/jpeg');
     });
@@ -329,8 +408,12 @@ describe('Videos (e2e)', () => {
       const token = await registerAndLogin('owner@example.com');
       const { publicId } = await uploadWholeFile(token);
 
-      await request(app.getHttpServer()).get(`/videos/${publicId}/stream`).expect(404);
-      await request(app.getHttpServer()).get('/videos/doesnotexist/stream').expect(404);
+      await request(app.getHttpServer())
+        .get(`/videos/${publicId}/stream`)
+        .expect(404);
+      await request(app.getHttpServer())
+        .get('/videos/doesnotexist/stream')
+        .expect(404);
     });
   });
 });

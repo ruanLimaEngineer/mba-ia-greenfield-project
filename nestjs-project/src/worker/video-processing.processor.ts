@@ -19,7 +19,9 @@ export class VideoProcessingProcessor extends WorkerHost {
   }
 
   async process(job: Job<ProcessVideoJobData>): Promise<void> {
-    this.logger.log(`Processing video ${job.data.videoId} (attempt ${job.attemptsMade + 1})`);
+    this.logger.log(
+      `Processing video ${job.data.videoId} (attempt ${job.attemptsMade + 1})`,
+    );
     await this.processing.process(job.data);
   }
 

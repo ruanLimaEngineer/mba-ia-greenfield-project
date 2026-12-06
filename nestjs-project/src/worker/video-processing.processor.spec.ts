@@ -24,7 +24,10 @@ describe('VideoProcessingProcessor', () => {
   it('delegates processing to the service', async () => {
     await processor.process(jobWith(0));
 
-    expect(processing.process).toHaveBeenCalledWith({ videoId: 'v1', sourceKey: 'k' });
+    expect(processing.process).toHaveBeenCalledWith({
+      videoId: 'v1',
+      sourceKey: 'k',
+    });
   });
 
   it('does not mark the video as failed while attempts remain', async () => {

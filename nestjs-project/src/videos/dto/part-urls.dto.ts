@@ -1,4 +1,10 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsInt,
+  Min,
+} from 'class-validator';
 import { MAX_PART_URLS_PER_REQUEST } from '../video.types';
 
 export class PartUrlsDto {

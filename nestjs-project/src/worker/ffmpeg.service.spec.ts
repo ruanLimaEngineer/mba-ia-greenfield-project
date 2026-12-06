@@ -17,7 +17,11 @@ describe('FfmpegService (pure helpers)', () => {
 
   describe('parseProbe', () => {
     const valid = JSON.stringify({
-      format: { duration: '12.480000', format_name: 'mov,mp4', bit_rate: '1500000' },
+      format: {
+        duration: '12.480000',
+        format_name: 'mov,mp4',
+        bit_rate: '1500000',
+      },
       streams: [
         { codec_type: 'video', codec_name: 'h264', width: 1280, height: 720 },
         { codec_type: 'audio', codec_name: 'aac' },
@@ -39,7 +43,9 @@ describe('FfmpegService (pure helpers)', () => {
     it('accepts videos without audio', () => {
       const json = JSON.stringify({
         format: { duration: '3' },
-        streams: [{ codec_type: 'video', codec_name: 'vp9', width: 10, height: 10 }],
+        streams: [
+          { codec_type: 'video', codec_name: 'vp9', width: 10, height: 10 },
+        ],
       });
 
       expect(FfmpegService.parseProbe(json).audioCodec).toBeNull();
@@ -64,7 +70,9 @@ describe('FfmpegService (pure helpers)', () => {
     });
 
     it('rejects invalid JSON', () => {
-      expect(() => FfmpegService.parseProbe('not json')).toThrow('invalid JSON');
+      expect(() => FfmpegService.parseProbe('not json')).toThrow(
+        'invalid JSON',
+      );
     });
   });
 });

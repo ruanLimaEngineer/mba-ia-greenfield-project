@@ -38,7 +38,7 @@ Services:
 - `video-worker` — video processing worker (same codebase, entrypoint `src/worker.ts`, image from `Dockerfile.worker` with ffmpeg); runs `npm run start:worker:dev`
 - `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
 - `redis` — Redis 7, port `6379` (BullMQ backend)
-- `minio` — S3-compatible storage, API port `9000`, console `9001` (user `streamtube`, password in `.env.example`); `minio-init` creates the `streamtube` bucket
+- `minio` — S3-compatible storage (image `bitnamilegacy/minio`, data in `/bitnami/minio/data`), API port `9000`, console `9001` (user `streamtube`, password in `.env.example`); `minio-init` creates the `streamtube` bucket
 - `mailpit` — SMTP `1025`, web UI `8025`
 
 All verification and teardown commands run on the **host machine**:
@@ -94,7 +94,8 @@ Integration and e2e suites share a single test database. They **must** be run wi
 
 ```bash
 docker compose exec nestjs-api npm test -- --runInBand
-docker compose exec nestjs-api npm run test:e2e   # already configured
+docker compose exec nestjs-api npm run migration:run                  # e2e needs a migrated database
+docker compose exec nestjs-api npm run test:e2e -- --runInBand
 ```
 
 Parallel execution causes FK violations, deadlocks, and cross-suite contamination because suites truncate or seed shared tables concurrently.
@@ -204,4 +205,4 @@ docker compose exec nestjs-api npm run migration:run       # apply CreateVideos
 
 **Environment**: `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE`, `REDIS_HOST`, `REDIS_PORT`, `VIDEO_WORKER_CONCURRENCY` (see `.env.example`).
 
-**Tests**: e2e `test/videos.e2e-spec.ts` needs `db`, `redis` and `minio` up; the worker (ffmpeg) is not exercised by e2e — processing results are simulated by updating the row. Unit specs for the worker mock ffmpeg/storage.
+**Tests**: e2e `test/videos.e2e-spec.ts` needs `db`, `redis` and `minio` up and an already migrated database (`npm run migration:run`); the presigned `PUT` connects to `minio:9000` keeping the signed `Host` header. The worker (ffmpeg) is not exercised by e2e — processing results are simulated by updating the row; the real worker path was verified manually (see `docs/phases/phase-03-videos/progress.md`). Unit specs for the worker mock ffmpeg/storage.

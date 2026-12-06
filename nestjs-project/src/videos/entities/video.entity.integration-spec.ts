@@ -60,7 +60,9 @@ describe('Video entity (integration)', () => {
   it('enforces a unique public_id', async () => {
     await videos.save(videos.create(draft('BBBBBBBBBBB')));
 
-    await expect(videos.save(videos.create(draft('BBBBBBBBBBB')))).rejects.toThrow();
+    await expect(
+      videos.save(videos.create(draft('BBBBBBBBBBB'))),
+    ).rejects.toThrow();
   });
 
   it('requires an existing channel', async () => {

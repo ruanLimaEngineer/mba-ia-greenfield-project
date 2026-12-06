@@ -41,6 +41,11 @@ describe('Database migrations (integration)', () => {
       ),
       dataSource.query(`DROP TABLE IF EXISTS "migrations" CASCADE`),
     ]);
+    // Suites that use synchronize leave enum types behind; migrations create them again
+    await dataSource.query(
+      `DROP TYPE IF EXISTS "verification_tokens_type_enum" CASCADE`,
+    );
+    await dataSource.query(`DROP TYPE IF EXISTS "videos_status_enum" CASCADE`);
   });
 
   afterAll(async () => {
@@ -104,7 +109,9 @@ describe('Database migrations (integration)', () => {
     await expect(insert()).rejects.toThrow();
 
     await dataSource.query(`DELETE FROM "videos"`);
-    await dataSource.query(`DELETE FROM "channels" WHERE id = $1`, [channel.id]);
+    await dataSource.query(`DELETE FROM "channels" WHERE id = $1`, [
+      channel.id,
+    ]);
     await dataSource.query(`DELETE FROM "users" WHERE id = $1`, [user.id]);
   });
 });

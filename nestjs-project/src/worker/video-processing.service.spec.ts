@@ -14,9 +14,15 @@ describe('VideoProcessingService', () => {
   const job = { videoId: 'v1', sourceKey: 'videos/v1/source' };
 
   beforeEach(() => {
-    repo = { findOne: jest.fn(), save: jest.fn(async (v) => v), update: jest.fn() };
+    repo = {
+      findOne: jest.fn(),
+      save: jest.fn(async (v) => v),
+      update: jest.fn(),
+    };
     storage = {
-      presignInternalGetObject: jest.fn().mockResolvedValue('http://minio/x?sig'),
+      presignInternalGetObject: jest
+        .fn()
+        .mockResolvedValue('http://minio/x?sig'),
       putObject: jest.fn(),
     };
     ffmpeg = {
@@ -44,7 +50,10 @@ describe('VideoProcessingService', () => {
 
     await service.process(job);
 
-    expect(ffmpeg.extractThumbnail).toHaveBeenCalledWith('http://minio/x?sig', 10);
+    expect(ffmpeg.extractThumbnail).toHaveBeenCalledWith(
+      'http://minio/x?sig',
+      10,
+    );
     expect(storage.putObject).toHaveBeenCalledWith(
       'videos/v1/thumbnail.jpg',
       Buffer.from('jpeg'),
@@ -78,7 +87,10 @@ describe('VideoProcessingService', () => {
   });
 
   it('rethrows probe errors so the queue can retry', async () => {
-    repo.findOne.mockResolvedValue({ id: 'v1', status: VideoStatus.PROCESSING });
+    repo.findOne.mockResolvedValue({
+      id: 'v1',
+      status: VideoStatus.PROCESSING,
+    });
     ffmpeg.probe.mockRejectedValue(new Error('File has no video stream'));
 
     await expect(service.process(job)).rejects.toThrow('no video stream');

@@ -48,8 +48,8 @@ services:
       retries: 5
 
   minio:
-    image: minio/minio
-    command: server /data --console-address ":9001"
+    # minio/minio saiu do Docker Hub e o quay.io exige login; usamos a imagem legada da Bitnami
+    image: bitnamilegacy/minio:latest
     ports:
       - "9000:9000"
       - "9001:9001"
@@ -57,15 +57,15 @@ services:
       - MINIO_ROOT_USER=streamtube
       - MINIO_ROOT_PASSWORD=streamtube-secret
     volumes:
-      - minio-data:/data
+      - minio-data:/bitnami/minio/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   minio-init:
-    image: minio/mc
+    image: bitnamilegacy/minio-client:latest
     depends_on:
       minio:
         condition: service_healthy

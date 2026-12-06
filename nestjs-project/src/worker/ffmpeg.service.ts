@@ -32,38 +32,46 @@ const THUMBNAIL_WIDTH = 640;
 export class FfmpegService {
   /** Reads container/stream metadata with ffprobe. `source` is a local path or an HTTP(S) URL. */
   async probe(source: string): Promise<ProbeResult> {
-    const stdout = await this.run('ffprobe', [
-      '-v',
-      'error',
-      '-print_format',
-      'json',
-      '-show_format',
-      '-show_streams',
-      source,
-    ], PROBE_TIMEOUT_MS);
+    const stdout = await this.run(
+      'ffprobe',
+      [
+        '-v',
+        'error',
+        '-print_format',
+        'json',
+        '-show_format',
+        '-show_streams',
+        source,
+      ],
+      PROBE_TIMEOUT_MS,
+    );
 
     return FfmpegService.parseProbe(stdout.toString('utf8'));
   }
 
   /** Extracts a single JPEG frame at `atSeconds` and returns the image bytes. */
   async extractThumbnail(source: string, atSeconds: number): Promise<Buffer> {
-    const image = await this.run('ffmpeg', [
-      '-v',
-      'error',
-      '-ss',
-      atSeconds.toFixed(3),
-      '-i',
-      source,
-      '-frames:v',
-      '1',
-      '-vf',
-      `scale=${THUMBNAIL_WIDTH}:-2`,
-      '-f',
-      'image2pipe',
-      '-vcodec',
-      'mjpeg',
-      'pipe:1',
-    ], THUMBNAIL_TIMEOUT_MS);
+    const image = await this.run(
+      'ffmpeg',
+      [
+        '-v',
+        'error',
+        '-ss',
+        atSeconds.toFixed(3),
+        '-i',
+        source,
+        '-frames:v',
+        '1',
+        '-vf',
+        `scale=${THUMBNAIL_WIDTH}:-2`,
+        '-f',
+        'image2pipe',
+        '-vcodec',
+        'mjpeg',
+        'pipe:1',
+      ],
+      THUMBNAIL_TIMEOUT_MS,
+    );
 
     if (image.length === 0) throw new Error('ffmpeg produced no frame');
     return image;
@@ -142,7 +150,9 @@ export class FfmpegService {
         if (errors.length < 20) errors.push(chunk);
       });
       child.on('error', (err) =>
-        finish(() => reject(new Error(`${command} failed to start: ${err.message}`))),
+        finish(() =>
+          reject(new Error(`${command} failed to start: ${err.message}`)),
+        ),
       );
       child.on('close', (code) => {
         finish(() => {
@@ -154,7 +164,9 @@ export class FfmpegService {
               .toString('utf8')
               .split('\n')[0]
               .replace(/https?:\/\/\S+/g, '<url>');
-            reject(new Error(`${command} exited with code ${code}: ${message}`));
+            reject(
+              new Error(`${command} exited with code ${code}: ${message}`),
+            );
           }
         });
       });

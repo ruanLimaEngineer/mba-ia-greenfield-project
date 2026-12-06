@@ -75,13 +75,20 @@ describe('VideosService', () => {
   });
 
   describe('initUpload', () => {
-    const dto = { filename: 'minha aula.final.mp4', contentType: 'video/mp4', sizeBytes: UPLOAD_PART_SIZE_BYTES * 2 + 1 };
+    const dto = {
+      filename: 'minha aula.final.mp4',
+      contentType: 'video/mp4',
+      sizeBytes: UPLOAD_PART_SIZE_BYTES * 2 + 1,
+    };
 
     it('pre-registers a draft and starts the multipart upload', async () => {
       const result = await service.initUpload('u-1', dto);
 
       expect(repo.save).toHaveBeenCalled();
-      expect(storage.createMultipartUpload).toHaveBeenCalledWith('videos/v-1/source', 'video/mp4');
+      expect(storage.createMultipartUpload).toHaveBeenCalledWith(
+        'videos/v-1/source',
+        'video/mp4',
+      );
       expect(result).toMatchObject({
         videoId: 'v-1',
         uploadId: 'up-1',
@@ -102,12 +109,18 @@ describe('VideosService', () => {
 
     it('rejects files above 10 GiB', async () => {
       await expect(
-        service.initUpload('u-1', { ...dto, sizeBytes: MAX_VIDEO_SIZE_BYTES + 1 }),
+        service.initUpload('u-1', {
+          ...dto,
+          sizeBytes: MAX_VIDEO_SIZE_BYTES + 1,
+        }),
       ).rejects.toBeInstanceOf(FileTooLargeException);
     });
 
     it('accepts exactly 10 GiB (160 parts)', async () => {
-      const result = await service.initUpload('u-1', { ...dto, sizeBytes: MAX_VIDEO_SIZE_BYTES });
+      const result = await service.initUpload('u-1', {
+        ...dto,
+        sizeBytes: MAX_VIDEO_SIZE_BYTES,
+      });
 
       expect(result.totalParts).toBe(160);
     });
@@ -115,16 +128,22 @@ describe('VideosService', () => {
     it('fails when the user has no channel', async () => {
       channels.findByUserId.mockResolvedValue(null);
 
-      await expect(service.initUpload('u-1', dto)).rejects.toBeInstanceOf(ChannelNotFoundException);
+      await expect(service.initUpload('u-1', dto)).rejects.toBeInstanceOf(
+        ChannelNotFoundException,
+      );
     });
 
     it('aborts the multipart upload and removes the draft if the final save fails', async () => {
+      storage.abortMultipartUpload.mockResolvedValue(undefined);
       repo.save
         .mockImplementationOnce(async (v) => v)
         .mockRejectedValueOnce(new Error('db down'));
 
       await expect(service.initUpload('u-1', dto)).rejects.toThrow('db down');
-      expect(storage.abortMultipartUpload).toHaveBeenCalledWith('videos/v-1/source', 'up-1');
+      expect(storage.abortMultipartUpload).toHaveBeenCalledWith(
+        'videos/v-1/source',
+        'up-1',
+      );
       expect(repo.delete).toHaveBeenCalledWith('v-1');
     });
   });
@@ -144,33 +163,35 @@ describe('VideosService', () => {
     it('rejects part numbers outside the upload range', async () => {
       repo.findOne.mockResolvedValue(baseVideo());
 
-      await expect(service.presignParts('u-1', 'v-1', [4])).rejects.toBeInstanceOf(
-        InvalidPartNumberException,
-      );
+      await expect(
+        service.presignParts('u-1', 'v-1', [4]),
+      ).rejects.toBeInstanceOf(InvalidPartNumberException);
     });
 
     it('rejects a non-owner', async () => {
       repo.findOne.mockResolvedValue(baseVideo({ channel_id: 'other' }));
 
-      await expect(service.presignParts('u-1', 'v-1', [1])).rejects.toBeInstanceOf(
-        VideoForbiddenException,
-      );
+      await expect(
+        service.presignParts('u-1', 'v-1', [1]),
+      ).rejects.toBeInstanceOf(VideoForbiddenException);
     });
 
     it('rejects videos that are not drafts', async () => {
-      repo.findOne.mockResolvedValue(baseVideo({ status: VideoStatus.PROCESSING }));
-
-      await expect(service.presignParts('u-1', 'v-1', [1])).rejects.toBeInstanceOf(
-        InvalidVideoStateException,
+      repo.findOne.mockResolvedValue(
+        baseVideo({ status: VideoStatus.PROCESSING }),
       );
+
+      await expect(
+        service.presignParts('u-1', 'v-1', [1]),
+      ).rejects.toBeInstanceOf(InvalidVideoStateException);
     });
 
     it('returns 404 for an unknown video', async () => {
       repo.findOne.mockResolvedValue(null);
 
-      await expect(service.presignParts('u-1', 'v-1', [1])).rejects.toBeInstanceOf(
-        VideoNotFoundException,
-      );
+      await expect(
+        service.presignParts('u-1', 'v-1', [1]),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
     });
   });
 
@@ -180,7 +201,9 @@ describe('VideosService', () => {
     it('completes the upload, sets processing and enqueues the job', async () => {
       const video = baseVideo();
       repo.findOne.mockResolvedValue(video);
-      storage.headObject.mockResolvedValue({ contentLength: Number(video.size_bytes) });
+      storage.headObject.mockResolvedValue({
+        contentLength: Number(video.size_bytes),
+      });
 
       const result = await service.completeUpload('u-1', 'v-1', dto);
 
@@ -196,30 +219,34 @@ describe('VideosService', () => {
       repo.findOne.mockResolvedValue(baseVideo());
       storage.headObject.mockResolvedValue({ contentLength: 5 });
 
-      await expect(service.completeUpload('u-1', 'v-1', dto)).rejects.toBeInstanceOf(
-        UploadIncompleteException,
-      );
+      await expect(
+        service.completeUpload('u-1', 'v-1', dto),
+      ).rejects.toBeInstanceOf(UploadIncompleteException);
       expect(queue.add).not.toHaveBeenCalled();
     });
 
     it('marks the video as error and returns 503 when enqueue fails', async () => {
       const video = baseVideo();
       repo.findOne.mockResolvedValue(video);
-      storage.headObject.mockResolvedValue({ contentLength: Number(video.size_bytes) });
+      storage.headObject.mockResolvedValue({
+        contentLength: Number(video.size_bytes),
+      });
       queue.add.mockRejectedValue(new Error('redis down'));
 
-      await expect(service.completeUpload('u-1', 'v-1', dto)).rejects.toBeInstanceOf(
-        QueueUnavailableException,
-      );
+      await expect(
+        service.completeUpload('u-1', 'v-1', dto),
+      ).rejects.toBeInstanceOf(QueueUnavailableException);
       expect(video.status).toBe(VideoStatus.ERROR);
     });
 
     it('rejects a second completion', async () => {
-      repo.findOne.mockResolvedValue(baseVideo({ status: VideoStatus.PROCESSING }));
-
-      await expect(service.completeUpload('u-1', 'v-1', dto)).rejects.toBeInstanceOf(
-        InvalidVideoStateException,
+      repo.findOne.mockResolvedValue(
+        baseVideo({ status: VideoStatus.PROCESSING }),
       );
+
+      await expect(
+        service.completeUpload('u-1', 'v-1', dto),
+      ).rejects.toBeInstanceOf(InvalidVideoStateException);
     });
   });
 
@@ -229,7 +256,10 @@ describe('VideosService', () => {
 
       await service.abortUpload('u-1', 'v-1');
 
-      expect(storage.abortMultipartUpload).toHaveBeenCalledWith('videos/v-1/source', 'up-1');
+      expect(storage.abortMultipartUpload).toHaveBeenCalledWith(
+        'videos/v-1/source',
+        'up-1',
+      );
       expect(repo.delete).toHaveBeenCalledWith('v-1');
     });
 
@@ -245,7 +275,11 @@ describe('VideosService', () => {
   describe('getVideo', () => {
     it('returns a ready video to anyone', async () => {
       repo.findOne.mockResolvedValue(
-        baseVideo({ status: VideoStatus.READY, duration_seconds: '12.500', thumbnail_key: 't' }),
+        baseVideo({
+          status: VideoStatus.READY,
+          duration_seconds: '12.500',
+          thumbnail_key: 't',
+        }),
       );
 
       const result = await service.getVideo('aB3dE5fG7hJ');
@@ -259,62 +293,94 @@ describe('VideosService', () => {
     });
 
     it('hides non-ready videos from anonymous users and non-owners', async () => {
-      repo.findOne.mockResolvedValue(baseVideo({ status: VideoStatus.PROCESSING }));
+      repo.findOne.mockResolvedValue(
+        baseVideo({ status: VideoStatus.PROCESSING }),
+      );
 
-      await expect(service.getVideo('aB3dE5fG7hJ')).rejects.toBeInstanceOf(VideoNotFoundException);
-
-      channels.findByUserId.mockResolvedValue({ id: 'other' });
-      await expect(service.getVideo('aB3dE5fG7hJ', 'u-2')).rejects.toBeInstanceOf(
+      await expect(service.getVideo('aB3dE5fG7hJ')).rejects.toBeInstanceOf(
         VideoNotFoundException,
       );
+
+      channels.findByUserId.mockResolvedValue({ id: 'other' });
+      await expect(
+        service.getVideo('aB3dE5fG7hJ', 'u-2'),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
     });
 
     it('shows non-ready videos to the owner', async () => {
-      repo.findOne.mockResolvedValue(baseVideo({ status: VideoStatus.PROCESSING }));
+      repo.findOne.mockResolvedValue(
+        baseVideo({ status: VideoStatus.PROCESSING }),
+      );
 
-      await expect(service.getVideo('aB3dE5fG7hJ', 'u-1')).resolves.toMatchObject({
+      await expect(
+        service.getVideo('aB3dE5fG7hJ', 'u-1'),
+      ).resolves.toMatchObject({
         status: VideoStatus.PROCESSING,
       });
     });
   });
 
   describe('openSource', () => {
-    const ready = () => baseVideo({ status: VideoStatus.READY, size_bytes: '1000' });
+    const ready = () =>
+      baseVideo({ status: VideoStatus.READY, size_bytes: '1000' });
 
     it('serves the whole object without a Range header', async () => {
       repo.findOne.mockResolvedValue(ready());
-      storage.getObject.mockResolvedValue({ body: {}, contentLength: 1000, contentType: 'video/mp4' });
+      storage.getObject.mockResolvedValue({
+        body: {},
+        contentLength: 1000,
+        contentType: 'video/mp4',
+      });
 
       const media = await service.openSource('aB3dE5fG7hJ', undefined);
 
-      expect(storage.getObject).toHaveBeenCalledWith('videos/v-1/source', undefined);
-      expect(media).toMatchObject({ statusCode: 200, totalSize: 1000, range: null });
+      expect(storage.getObject).toHaveBeenCalledWith(
+        'videos/v-1/source',
+        undefined,
+      );
+      expect(media).toMatchObject({
+        statusCode: 200,
+        totalSize: 1000,
+        range: null,
+      });
     });
 
     it('serves a 206 with the requested range', async () => {
       repo.findOne.mockResolvedValue(ready());
-      storage.getObject.mockResolvedValue({ body: {}, contentLength: 100, contentType: 'video/mp4' });
+      storage.getObject.mockResolvedValue({
+        body: {},
+        contentLength: 100,
+        contentType: 'video/mp4',
+      });
 
       const media = await service.openSource('aB3dE5fG7hJ', 'bytes=0-99');
 
-      expect(storage.getObject).toHaveBeenCalledWith('videos/v-1/source', 'bytes=0-99');
-      expect(media).toMatchObject({ statusCode: 206, range: { start: 0, end: 99 } });
+      expect(storage.getObject).toHaveBeenCalledWith(
+        'videos/v-1/source',
+        'bytes=0-99',
+      );
+      expect(media).toMatchObject({
+        statusCode: 206,
+        range: { start: 0, end: 99 },
+      });
     });
 
     it('rejects unsatisfiable ranges with 416', async () => {
       repo.findOne.mockResolvedValue(ready());
 
-      await expect(service.openSource('aB3dE5fG7hJ', 'bytes=5000-')).rejects.toBeInstanceOf(
-        InvalidRangeException,
-      );
+      await expect(
+        service.openSource('aB3dE5fG7hJ', 'bytes=5000-'),
+      ).rejects.toBeInstanceOf(InvalidRangeException);
     });
 
     it('returns 404 for videos that are not ready', async () => {
-      repo.findOne.mockResolvedValue(baseVideo({ status: VideoStatus.PROCESSING }));
-
-      await expect(service.openSource('aB3dE5fG7hJ', undefined)).rejects.toBeInstanceOf(
-        VideoNotFoundException,
+      repo.findOne.mockResolvedValue(
+        baseVideo({ status: VideoStatus.PROCESSING }),
       );
+
+      await expect(
+        service.openSource('aB3dE5fG7hJ', undefined),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
     });
   });
 });
