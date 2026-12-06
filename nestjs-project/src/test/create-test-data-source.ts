@@ -24,6 +24,13 @@ export function createTestDataSource(
 }
 
 export async function cleanAllTables(dataSource: DataSource): Promise<void> {
+  // Not every spec registers the Video entity, so the table may not exist
+  const [{ exists }] = await dataSource.query(
+    `SELECT to_regclass('public.videos') IS NOT NULL AS "exists"`,
+  );
+  if (exists) {
+    await dataSource.query('DELETE FROM "videos"');
+  }
   await dataSource.query('DELETE FROM "refresh_tokens"');
   await dataSource.query('DELETE FROM "verification_tokens"');
   await dataSource.query('DELETE FROM "channels"');
