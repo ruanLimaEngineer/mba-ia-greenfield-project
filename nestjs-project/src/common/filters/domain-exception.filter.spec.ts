@@ -1,6 +1,14 @@
 import { ArgumentsHost } from '@nestjs/common';
 import { DomainExceptionFilter } from './domain-exception.filter';
 import {
+  FileTooLargeException,
+  InvalidRangeException,
+  InvalidVideoStateException,
+  QueueUnavailableException,
+  StorageUnavailableException,
+  UploadIncompleteException,
+  VideoForbiddenException,
+  VideoNotFoundException,
   EmailAlreadyExistsException,
   EmailNotConfirmedException,
   InvalidCredentialsException,
@@ -95,6 +103,25 @@ describe('DomainExceptionFilter', () => {
     expect(mockJson).toHaveBeenCalledWith({
       statusCode: 401,
       error: 'TOKEN_REUSE_DETECTED',
+      message: expect.any(String),
+    });
+  });
+  it.each([
+    [new FileTooLargeException(), 400, 'FILE_TOO_LARGE'],
+    [new VideoNotFoundException(), 404, 'VIDEO_NOT_FOUND'],
+    [new VideoForbiddenException(), 403, 'VIDEO_FORBIDDEN'],
+    [new InvalidVideoStateException(), 409, 'INVALID_VIDEO_STATE'],
+    [new UploadIncompleteException(), 400, 'UPLOAD_INCOMPLETE'],
+    [new InvalidRangeException(100), 416, 'INVALID_RANGE'],
+    [new StorageUnavailableException(), 503, 'STORAGE_UNAVAILABLE'],
+    [new QueueUnavailableException(), 503, 'QUEUE_UNAVAILABLE'],
+  ])('maps video exception %p to %i %s', (exception, status, code) => {
+    filter.catch(exception, mockHost);
+
+    expect(mockStatus).toHaveBeenCalledWith(status);
+    expect(mockJson).toHaveBeenCalledWith({
+      statusCode: status,
+      error: code,
       message: expect.any(String),
     });
   });
