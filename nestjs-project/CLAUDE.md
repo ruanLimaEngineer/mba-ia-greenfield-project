@@ -13,6 +13,8 @@ docker compose ps   # all services must show status "running"
 Then verify each infrastructure service is actually ready to accept connections — not just running:
 
 - **PostgreSQL:** `docker compose exec db pg_isready -U streamtube` — expect `accepting connections`
+- **Redis:** `docker compose exec redis redis-cli ping` — expect `PONG`
+- **MinIO:** `curl -s -o /dev/null -w "%{http_code}" http://localhost:9000/minio/health/live` — expect `200`
 
 Only start the NestJS dev server (`npm run start:dev`) when the user **explicitly** asks to run the application — never as part of "start the environment".
 
@@ -33,7 +35,11 @@ docker compose exec nestjs-api npm run start:dev
 
 Services:
 - `nestjs-api` — NestJS API, port `3000`
+- `video-worker` — video processing worker (same codebase, entrypoint `src/worker.ts`, image from `Dockerfile.worker` with ffmpeg); runs `npm run start:worker:dev`
 - `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `redis` — Redis 7, port `6379` (BullMQ backend)
+- `minio` — S3-compatible storage, API port `9000`, console `9001` (user `streamtube`, password in `.env.example`); `minio-init` creates the `streamtube` bucket
+- `mailpit` — SMTP `1025`, web UI `8025`
 
 All verification and teardown commands run on the **host machine**:
 
@@ -159,3 +165,43 @@ NestJS with standard module structure. Source lives in `src/`, compiled output i
 ## REST Conventions
 
 This is a RESTful API. All endpoints must follow standard REST conventions — correct HTTP methods, proper status codes, plural resource nouns, and consistent URL structure. Details are enforced via rules on controller files.
+
+## Videos, Storage, Queue and Worker (Phase 03)
+
+Plan and decisions: `docs/phases/phase-03-videos/phase-03-videos.md`, `docs/decisions/technical-decisions-phase-03-videos.md`.
+
+**Modules**
+
+- `src/storage/` — `StorageService` is the only component that talks to S3 (AWS SDK v3). Two clients: internal (`S3_ENDPOINT`, Compose service name) for server operations and signer (`S3_PUBLIC_ENDPOINT`, reachable by the client) used only to presign part-upload URLs. Documented exception to the "always use the Compose service name" rule.
+- `src/videos/` — `VideosController`, `VideosService`, `Video` entity (`videos` table, migration `1780000000000-CreateVideos.ts`), DTOs, `utils/range.util.ts` (HTTP Range parsing) and `utils/public-id.util.ts` (11-char base62 unique public id).
+- `src/worker/` — standalone Nest application context (`src/worker.ts`, `WorkerModule`), `VideoProcessingProcessor` (BullMQ), `VideoProcessingService`, `FfmpegService` (spawns `ffprobe`/`ffmpeg`, reads the source through a presigned GET URL — the 10 GiB file is never downloaded in full).
+- `src/auth/guards/optional-jwt-auth.guard.ts` — for `@Public()` routes that vary by caller (owner sees non-ready videos).
+
+**Upload flow (never passes through the API)**: `POST /videos/uploads` (draft + multipart) → `POST /videos/:id/uploads/parts` (presigned URLs) → client `PUT`s each 64 MiB part to storage → `POST /videos/:id/uploads/complete` (status `processing`, job enqueued). `DELETE /videos/:id/uploads` aborts a draft.
+
+**Endpoints**
+
+| Method | Path | Auth |
+|--------|------|------|
+| POST | `/videos/uploads` | JWT |
+| POST | `/videos/:id/uploads/parts` | JWT (owner) |
+| POST | `/videos/:id/uploads/complete` | JWT (owner) |
+| DELETE | `/videos/:id/uploads` | JWT (owner) |
+| GET | `/videos/:publicId` | Public (owner sees non-ready) |
+| GET | `/videos/:publicId/stream` | Public, `ready` only, honors `Range` (206) |
+| GET | `/videos/:publicId/download` | Public, `ready` only, `Content-Disposition: attachment` |
+| GET | `/videos/:publicId/thumbnail` | Public, `ready` only |
+
+**Status lifecycle**: `draft → processing → ready | error`. Queue `video-processing`, job `process-video`, 3 attempts with exponential backoff (5s); `error` is set only after the last attempt fails.
+
+**Commands (inside the container)**
+
+```bash
+docker compose exec nestjs-api npm run start:worker:dev    # worker in watch mode (normally run by the video-worker service)
+docker compose logs video-worker                           # worker logs
+docker compose exec nestjs-api npm run migration:run       # apply CreateVideos
+```
+
+**Environment**: `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE`, `REDIS_HOST`, `REDIS_PORT`, `VIDEO_WORKER_CONCURRENCY` (see `.env.example`).
+
+**Tests**: e2e `test/videos.e2e-spec.ts` needs `db`, `redis` and `minio` up; the worker (ffmpeg) is not exercised by e2e — processing results are simulated by updating the row. Unit specs for the worker mock ffmpeg/storage.
