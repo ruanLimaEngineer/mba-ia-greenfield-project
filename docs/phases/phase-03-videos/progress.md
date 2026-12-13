@@ -12,7 +12,7 @@ Environment: Docker Compose (`db`, `redis`, `minio`, `minio-init`, `mailpit`, `n
 | `npx tsc --noEmit` | exit 0 |
 | `npm run lint` | exit 0 (0 errors, 0 warnings) |
 | `npm test -- --runInBand` (unit + integration) | 32 suites / 217 tests passing |
-| `npm run test:e2e -- --runInBand` | 4 suites / 67 tests passing (15 in `videos.e2e-spec.ts`) |
+| `npm run test:e2e -- --runInBand` | 4 suites / 68 tests passing (16 in `videos.e2e-spec.ts`) |
 | `npm run migration:run` | `CreateVideos` applied on a clean schema |
 | `npm run openapi:export` | `openapi.json` regenerated (video routes added) |
 
@@ -25,6 +25,20 @@ Generated a 3 s `testsrc` + `sine` MP4 with ffmpeg and ran: register → confirm
 - `GET .../download` → `200` with `Content-Disposition: attachment`; `GET .../thumbnail` → `200 image/jpeg` (~16 KB).
 - Unique URL: each video gets an 11-char `publicId` (unique index `IDX_videos_public_id`).
 - Failure path: 5 KB of random bytes uploaded as `video/mp4` → worker log shows `failed (attempt 1/3)`, `(attempt 2/3)`, `(attempt 3/3)` with backoff, then the video ends as `error` (BullMQ retry confirmed).
+
+### Multipart upload with more than one part (executed 2026-12-13, real stack)
+
+A 45 s 1280x720 H.264/AAC MP4 of **103,851,492 bytes** (ffmpeg `testsrc2` + `sine`) was uploaded from the host through the public flow, with the `video-worker` running:
+
+- `POST /videos/uploads` → `201`, `partSize: 67108864`, **`totalParts: 2`**, `status: "draft"`.
+- `POST /videos/:id/uploads/parts` (`partNumbers: [1, 2]`) → `200`, 2 presigned URLs on `localhost:9000`.
+- `PUT` part 1 (67,108,864 bytes) and part 2 (36,742,628 bytes) **directly to MinIO** → `200` each, with ETags; the API never received the file bytes.
+- `POST /videos/:id/uploads/complete` with both ETags → `202`, `status: "processing"`; the worker logged `Processing video … (attempt 1)`.
+- About 10 s later: `status: "ready"`, `durationSeconds: 45`, `1280x720`, `sizeBytes: 103851492`.
+- `GET /videos/:publicId/stream` with `Range: bytes=67108814-67108913` (crossing the part boundary) → **`206`**, `Content-Range: bytes 67108814-67108913/103851492`, `Content-Length: 100`, bytes identical to the original file. Range at the end of the file → `206`.
+- `GET .../download` → `200`, `Content-Disposition: attachment; filename*=UTF-8''aula-grande.mp4`, 103,851,492 bytes (same size as the original). `GET .../thumbnail` → `200 image/jpeg` (18,341 bytes).
+
+The same path is now covered by an automated e2e case, `assembles a real multipart upload with more than one part in storage` in `test/videos.e2e-spec.ts`. It uploads a full 64 MiB part plus a 1,000-byte last part to the real MinIO, completes the upload, and checks with a `206` Range read that the assembled object keeps part order across the boundary.
 
 ## Fixes found while executing (the code was written without running anything)
 
@@ -49,7 +63,7 @@ Generated a 3 s `testsrc` + `sine` MP4 with ffmpeg and ran: register → confirm
 
 - Cleanup of abandoned drafts / orphan multipart uploads is deferred (not implemented).
 - Multi-range requests are ignored (full resource served).
-- Real multipart uploads with more than one part (> 64 MiB part size) and the 10 GiB limit were not exercised against MinIO; only the single-part path and the size validation (unit/e2e) were.
+- A full 10 GiB file was not uploaded end to end. The size validation is tested (`FILE_TOO_LARGE` above 10 GiB, unit/e2e), and multipart with more than one part was exercised for real against MinIO with the worker (2 parts, ~99 MiB; see above) and in e2e. A 10 GiB upload uses the same path, with 160 parts.
 - Library versions come from the npm registry, not from context7 (context7 was not available in this environment; see `library-refs.md`).
 - The `/stream` and `/download` routes are subject to the global rate limit (10 req/min per client); polling the details endpoint faster than that returns `429` during manual tests.
 - `docs/diagrams/software-arch.mermaid` was updated to name the queue (BullMQ/Redis).
@@ -86,7 +100,7 @@ Generated a 3 s `testsrc` + `sine` MP4 with ffmpeg and ran: register → confirm
 
 ### SI-03.7 — Presigned Part URLs
 - **Status:** implemented
-- **Tests:** passing (executed) — `videos.service.spec.ts` (presignParts, 5), `videos.e2e-spec.ts`
+- **Tests:** passing (executed) — `videos.service.spec.ts` (presignParts, 5), `videos.e2e-spec.ts` (including a real 2-part multipart upload against MinIO)
 - **Observations:** none
 
 ### SI-03.8 — Complete Upload and Enqueue Processing
