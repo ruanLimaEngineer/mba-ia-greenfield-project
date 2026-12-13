@@ -48,3 +48,75 @@ export class TokenReuseDetectedException extends DomainException {
     );
   }
 }
+
+export class FileTooLargeException extends DomainException {
+  constructor() {
+    super('FILE_TOO_LARGE', 400, 'File exceeds the 10 GiB limit');
+  }
+}
+
+export class ChannelNotFoundException extends DomainException {
+  constructor() {
+    super('CHANNEL_NOT_FOUND', 404, 'Channel not found for user');
+  }
+}
+
+export class VideoNotFoundException extends DomainException {
+  constructor() {
+    super('VIDEO_NOT_FOUND', 404, 'Video not found');
+  }
+}
+
+export class VideoForbiddenException extends DomainException {
+  constructor() {
+    super('VIDEO_FORBIDDEN', 403, 'You do not own this video');
+  }
+}
+
+export class InvalidVideoStateException extends DomainException {
+  constructor() {
+    super(
+      'INVALID_VIDEO_STATE',
+      409,
+      'Operation not allowed in the current video state',
+    );
+  }
+}
+
+export class UploadIncompleteException extends DomainException {
+  constructor() {
+    super(
+      'UPLOAD_INCOMPLETE',
+      400,
+      'Uploaded size does not match the declared size',
+    );
+  }
+}
+
+export class InvalidRangeException extends DomainException {
+  constructor(public readonly resourceSize: number) {
+    super('INVALID_RANGE', 416, 'Requested range not satisfiable');
+  }
+}
+
+export class StorageUnavailableException extends DomainException {
+  constructor() {
+    super('STORAGE_UNAVAILABLE', 503, 'Storage service unavailable');
+  }
+}
+
+export class QueueUnavailableException extends DomainException {
+  constructor() {
+    super('QUEUE_UNAVAILABLE', 503, 'Processing queue unavailable');
+  }
+}
+
+export class InvalidPartNumberException extends DomainException {
+  constructor() {
+    super(
+      'INVALID_PART_NUMBER',
+      400,
+      'Part number is outside the range of this upload',
+    );
+  }
+}

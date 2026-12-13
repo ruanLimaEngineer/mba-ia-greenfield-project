@@ -118,3 +118,60 @@ Content-Type: {{contentType}}
   "token": "{{resetToken}}",
   "new_password": "new-password123"
 }
+
+
+###
+# ─────────────────────────────────────────────
+# VÍDEOS (Fase 03)
+# ─────────────────────────────────────────────
+# Preencher após cada passo: IDs retornados pelos requests anteriores
+@videoId = <videoId retornado em POST /videos/uploads>
+@publicId = <publicId retornado em POST /videos/uploads>
+
+### 1. Iniciar upload (cria o rascunho + multipart upload no storage)
+POST {{baseUrl}}/videos/uploads
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "filename": "aula.mp4",
+  "contentType": "video/mp4",
+  "sizeBytes": 734003200
+}
+
+### 2. Obter URLs pré-assinadas das partes (cada parte vai por PUT direto no MinIO/S3)
+POST {{baseUrl}}/videos/{{videoId}}/uploads/parts
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "partNumbers": [1, 2, 3]
+}
+
+### 3. Concluir upload (etags vêm do header ETag de cada PUT de parte)
+POST {{baseUrl}}/videos/{{videoId}}/uploads/complete
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "parts": [
+    { "partNumber": 1, "etag": "\"etag-da-parte-1\"" }
+  ]
+}
+
+### 4. Abortar upload em rascunho
+DELETE {{baseUrl}}/videos/{{videoId}}/uploads
+Authorization: Bearer {{accessToken}}
+
+### 5. Detalhes do vídeo (público quando ready; dono vê qualquer status com token)
+GET {{baseUrl}}/videos/{{publicId}}
+
+### 6. Streaming com Range (espera 206)
+GET {{baseUrl}}/videos/{{publicId}}/stream
+Range: bytes=0-1023
+
+### 7. Download (Content-Disposition: attachment)
+GET {{baseUrl}}/videos/{{publicId}}/download
+
+### 8. Thumbnail
+GET {{baseUrl}}/videos/{{publicId}}/thumbnail
