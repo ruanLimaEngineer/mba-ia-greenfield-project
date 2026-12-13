@@ -15,7 +15,7 @@ import { StorageService } from '../src/storage/storage.service';
 import { cleanAllTables } from '../src/test/create-test-data-source';
 import { Video } from '../src/videos/entities/video.entity';
 import { VIDEO_PROCESSING_QUEUE } from '../src/videos/video-processing.types';
-import { VideoStatus } from '../src/videos/video.types';
+import { UPLOAD_PART_SIZE_BYTES, VideoStatus } from '../src/videos/video.types';
 
 /**
  * Requires the Compose stack (db, redis, minio). The worker is NOT exercised
@@ -199,6 +199,69 @@ describe('Videos (e2e)', () => {
         sourceKey: `videos/${videoId}/source`,
       });
     });
+
+    it('assembles a real multipart upload with more than one part in storage', async () => {
+      const token = await registerAndLogin('owner@example.com');
+      const firstPart = Buffer.alloc(UPLOAD_PART_SIZE_BYTES, 'a'); // full 64 MiB part
+      const sizeBytes = firstPart.length + FILE.length;
+
+      const init = await request(app.getHttpServer())
+        .post('/videos/uploads')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ filename: 'longa.mp4', contentType: 'video/mp4', sizeBytes })
+        .expect(201);
+      expect(init.body.partSize).toBe(UPLOAD_PART_SIZE_BYTES);
+      expect(init.body.totalParts).toBe(2);
+      const { videoId, publicId } = init.body;
+
+      const signed = await request(app.getHttpServer())
+        .post(`/videos/${videoId}/uploads/parts`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ partNumbers: [1, 2] })
+        .expect(200);
+      expect(signed.body.urls).toHaveLength(2);
+
+      const bodies = [firstPart, FILE];
+      const parts: { partNumber: number; etag: string }[] = [];
+      for (const { partNumber, url } of signed.body.urls as {
+        partNumber: number;
+        url: string;
+      }[]) {
+        const put = await putPresigned(url, bodies[partNumber - 1]);
+        expect(put.status).toBe(200);
+        parts.push({ partNumber, etag: put.etag! });
+      }
+
+      await request(app.getHttpServer())
+        .post(`/videos/${videoId}/uploads/complete`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ parts })
+        .expect(202);
+      expect((await videos.findOneByOrFail({ id: videoId })).status).toBe(
+        VideoStatus.PROCESSING,
+      );
+
+      // The assembled object must keep part order: read across the part boundary.
+      await videos.update(videoId, { status: VideoStatus.READY });
+      const res = await request(app.getHttpServer())
+        .get(`/videos/${publicId}/stream`)
+        .set(
+          'Range',
+          `bytes=${UPLOAD_PART_SIZE_BYTES - 5}-${UPLOAD_PART_SIZE_BYTES + 4}`,
+        )
+        .buffer(true)
+        .parse((r, cb) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (c: Buffer) => chunks.push(c));
+          r.on('end', () => cb(null, Buffer.concat(chunks)));
+        })
+        .expect(206);
+
+      expect(res.headers['content-range']).toBe(
+        `bytes ${UPLOAD_PART_SIZE_BYTES - 5}-${UPLOAD_PART_SIZE_BYTES + 4}/${sizeBytes}`,
+      );
+      expect((res.body as Buffer).toString()).toBe('aaaaa01234');
+    }, 60000);
 
     it('rejects completing twice with INVALID_VIDEO_STATE', async () => {
       const token = await registerAndLogin('owner@example.com');
